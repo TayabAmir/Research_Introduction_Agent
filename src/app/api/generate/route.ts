@@ -119,21 +119,38 @@ Idea: ${idea}`;
 const generateSections = async (idea: string, apiKey: string): Promise<Section> => {
   log('INFO', 'Generating research sections');
   
-  const prompt = `You are an expert research advisor. Based on the following idea, generate a detailed research proposal with these 8 sections in valid JSON format.
+  const prompt = `You are an expert academic advisor for MS Computer Science thesis proposals. Generate a well-structured research proposal based on the idea below.
 
-Idea: ${idea}
+IMPORTANT GUIDELINES:
+- Write in clear, academic language suitable for MS-level research
+- Be specific and focused - avoid vague or generic statements
+- Each section should be concise but informative (150-250 words per section)
+- Use concrete examples and technical details where appropriate
+- Avoid repetition across sections
 
-Generate ONLY valid JSON (no markdown, no code blocks) with exactly these keys:
+Research Idea: ${idea}
+
+Generate ONLY valid JSON (no markdown code blocks, no additional text) with these exact keys:
+
 {
-  "fact": "A key fact or statistic that supports this research area",
-  "domain": "The primary domain/field this research belongs to",
-  "motivation": "Why this research is important and needed",
-  "problemStatement": "Clear problem definition and research questions",
-  "literatureSurvey": "Summary of related work and existing solutions",
-  "blockDiagram": "Description of system architecture or proposed approach",
-  "proposedSolution": "Detailed solution methodology and expected results",
-  "paperStructure": "Proposed paper structure (chapters/sections)"
-}`;
+  "fact": "A compelling, specific statistic or fact from recent research (2020+) that establishes the importance of this domain. Include source year in parentheses. (50-80 words)",
+  
+  "domain": "The primary academic domain and 2-3 specific sub-domains this research falls under. Format: 'Main Domain: Sub-domain 1, Sub-domain 2'. (20-40 words)",
+  
+  "motivation": "A clear, focused explanation of WHY this research is needed NOW. Include: (1) current limitations/gaps, (2) potential impact, (3) relevance to modern CS challenges. Use academic tone. (150-200 words)",
+  
+  "problemStatement": "A precise problem definition with: (1) The specific problem being addressed, (2) What makes it challenging, (3) 2-3 focused research questions or objectives. Start with 'This research aims to...' (150-200 words)",
+  
+  "literatureSurvey": "A structured summary of related work with: (1) 3-4 key existing approaches/papers with brief descriptions, (2) Their limitations, (3) How your approach differs. Use phrases like 'Recent work by...' or 'Existing solutions include...'. (200-250 words)",
+  
+  "blockDiagram": "A detailed textual description of the system architecture in a step-by-step flow. Use numbered steps (1, 2, 3...) and describe each component clearly. Include: input, processing stages, algorithms/techniques used, and output. Make it detailed enough that someone could draw a diagram from this. (150-200 words)",
+  
+  "proposedSolution": "A comprehensive methodology with: (1) Approach/algorithm overview, (2) Key technical components, (3) Implementation strategy, (4) Expected outcomes/results, (5) How success will be measured. Be specific about technologies/methods. (200-250 words)",
+  
+  "paperStructure": "A detailed thesis outline with chapter numbers and specific section titles. Format as: 'Chapter 1: [Title] - [2-3 section names]; Chapter 2: [Title] - [2-3 section names]...' Include at least 5 chapters following standard MS thesis structure: Introduction, Literature Review, Methodology, Implementation/Results, Conclusion. (100-150 words)"
+}
+
+CRITICAL: Return ONLY the JSON object, nothing else. Ensure all values are properly escaped strings.`;
 
   try {
     const response = await generateContent(prompt, apiKey);
