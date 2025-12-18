@@ -1,5 +1,11 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
+/templates
+/SPM_Documentation
+/gen.js
+/generate_spm_docs.js
+
+
 # dependencies
 /node_modules
 /.pnp
