@@ -271,12 +271,43 @@ function generateBlockDiagramSection(data: BlockDiagram) {
       text: data.description,
       spacing: { after: 200 },
     }),
+  ];
+
+  // Add note about visual diagram if mermaidCode exists
+  if (data.mermaidCode) {
+    children.push(
+      new Paragraph({
+        text: '4.1 Visual System Diagram',
+        heading: HeadingLevel.HEADING_2,
+        spacing: { before: 200, after: 100 },
+      }),
+      new Paragraph({
+        children: [
+          new TextRun({
+            text: '📊 Interactive Visual Diagram: ',
+            bold: true,
+          }),
+          new TextRun({
+            text: 'A detailed system architecture flowchart has been generated and can be viewed in the digital/web version of this document. The diagram illustrates the connections between all system components, data flows, and processing layers.',
+            italics: true,
+          }),
+        ],
+        spacing: { after: 200 },
+        shading: {
+          fill: 'E0E7FF',
+          type: 'clear',
+        },
+      })
+    );
+  }
+
+  children.push(
     new Paragraph({
-      text: '4.1 Components',
+      text: data.mermaidCode ? '4.2 Components' : '4.1 Components',
       heading: HeadingLevel.HEADING_2,
       spacing: { before: 200, after: 100 },
-    }),
-  ];
+    })
+  );
 
   // Create components table
   const tableRows = [
@@ -304,7 +335,7 @@ function generateBlockDiagramSection(data: BlockDiagram) {
       width: { size: 100, type: WidthType.PERCENTAGE },
     }),
     new Paragraph({
-      text: '4.2 Data Flow',
+      text: data.mermaidCode ? '4.3 Data Flow' : '4.2 Data Flow',
       heading: HeadingLevel.HEADING_2,
       spacing: { before: 200, after: 100 },
     })

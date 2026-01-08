@@ -829,17 +829,17 @@ export default function SectionCard({ section, onApprove, onRegenerate, isLocked
                 >
                   Cancel
                 </button>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleRegenerate();
-                  }}
-                  disabled={!feedback.trim()}
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleRegenerate();
+                }}
+                disabled={!feedback.trim()}
                   className="flex-1 bg-amber-600 text-white py-2 px-4 rounded-lg hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-medium shadow-sm hover:shadow-md flex items-center justify-center"
-                >
+              >
                   <RefreshCw className="w-4 h-4 mr-2" />
                   Regenerate with Changes
-                </button>
+              </button>
               </div>
             </div>
           )}

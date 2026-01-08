@@ -474,18 +474,18 @@ export class AgenticOrchestrator {
         console.log(`[Agent] ✅ Section updated with new content (regeneration #${existingSection.metadata.regenerationCount})`);
       } else {
         // Create new section only if it doesn't exist
-        const section: Section = {
-          id: `${sectionType}_${Date.now()}`,
-          type: sectionType as any,
-          title: this.getSectionTitle(sectionType),
-          content: contentString,
+      const section: Section = {
+        id: `${sectionType}_${Date.now()}`,
+        type: sectionType as any,
+        title: this.getSectionTitle(sectionType),
+        content: contentString,
           status: 'awaiting_feedback',
-          metadata: {
-            generatedAt: new Date(),
+        metadata: {
+          generatedAt: new Date(),
             regenerationCount: 0,
-          },
-        };
-        
+        },
+      };
+      
         console.log(`[Agent] ➕ Added new section: ${sectionType}`);
         this.state.generatedSections.push(section);
       }
