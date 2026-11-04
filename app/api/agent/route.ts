@@ -1,10 +1,10 @@
 // app/api/agent/route.ts - USING SHARED SESSION MANAGER
 
 import { NextRequest, NextResponse } from 'next/server';
-import { AgenticOrchestrator } from '@/lib/agent/orchestrator';
-import { getSessionManager } from '@/lib/agent/session-manager';
+import { AgenticOrchestrator, getSessionManager } from '@/lib/agent';
 import { UserInput, AgentState } from '@/types';
-import { validateProvider } from '@/lib/agent/llm-provider';
+import { validateProvider } from '@/lib/llm';
+import { isAbortError, getStreamEventBus } from '@/lib/streaming';
 
 
 /**
@@ -32,6 +32,7 @@ async function executeAgent(sessionId: string): Promise<void> {
   }
 
   try {
+    sessionManager.resetAbortController(sessionId);
     sessionManager.setExecuting(sessionId, true);
     console.log('[API] ▶️ Starting execution:', sessionId);
 
@@ -49,10 +50,22 @@ async function executeAgent(sessionId: string): Promise<void> {
     console.log('[API] ✅ Completed:', sessionId, '- Status:', finalState.status);
 
   } catch (error: any) {
-    console.error('[API] ❌ Error:', sessionId, error.message);
     sessionManager.setExecuting(sessionId, false);
 
     const session = sessionManager.getSession(sessionId);
+    if (isAbortError(error) || sessionManager.isAborted(sessionId)) {
+      console.log('[API] 🛑 Aborted:', sessionId);
+      if (session) {
+        session.state.status = 'error';
+        session.state.error = 'Stopped by user';
+        session.state.currentStep = 'stopped';
+        sessionManager.updateState(sessionId, session.state);
+      }
+      return;
+    }
+
+    console.error('[API] ❌ Error:', sessionId, error.message);
+
     if (session) {
       session.state.status = 'error';
       session.state.error = error.message;
@@ -182,6 +195,8 @@ export async function POST(req: NextRequest) {
         sectionStatuses,
       });
 
+      const draft = getStreamEventBus().getDraft(sessionId);
+
       return NextResponse.json({
         success: true,
         state: {
@@ -195,6 +210,9 @@ export async function POST(req: NextRequest) {
         },
         sections,
         isExecuting,
+        streamingDraft: draft
+          ? { toolName: draft.toolName, content: draft.content }
+          : null,
         timestamp: new Date().toISOString(),
       });
     }
@@ -273,6 +291,7 @@ export async function POST(req: NextRequest) {
       // Resume if not executing
       if (!sessionManager.isExecuting(sessionId)) {
         console.log('[API] ▶️ Resuming after feedback');
+        sessionManager.resetAbortController(sessionId);
         executeAgent(sessionId);
       }
 
@@ -302,6 +321,7 @@ export async function POST(req: NextRequest) {
       }
 
       console.log('[API] ▶️ Manual resume:', sessionId);
+      sessionManager.resetAbortController(sessionId);
       executeAgent(sessionId);
 
       return NextResponse.json({
@@ -339,7 +359,10 @@ export async function POST(req: NextRequest) {
     }
 
     // ============================================
-    // STOP - Stop session
+    // STOP - Abort in-flight LLM work (keep session for UI)
+    // INTERVIEW: Browser Stop Generating button posts here.
+    // This does NOT only hide a spinner — abortSession() cancels the
+    // AbortSignal that Gemini generate/chat requests are listening to.
     // ============================================
     if (action === 'stop') {
       if (!sessionId) {
@@ -349,12 +372,21 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      sessionManager.deleteSession(sessionId);
-      console.log('[API] 🛑 Stopped:', sessionId);
+      if (!sessionManager.hasSession(sessionId)) {
+        return NextResponse.json(
+          { success: false, error: 'Session not found' },
+          { status: 404 }
+        );
+      }
+
+      // Real cancel: abort controller → Gemini request stops → SSE emits "stopped"
+      const aborted = sessionManager.abortSession(sessionId, 'Stopped by user');
+      console.log('[API] 🛑 Stopped:', sessionId, aborted);
 
       return NextResponse.json({
         success: true,
-        message: 'Session stopped',
+        message: 'Generation stopped',
+        aborted,
       });
     }
 

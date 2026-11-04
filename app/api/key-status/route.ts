@@ -1,8 +1,8 @@
 // app/api/key-status/route.ts
 
 import { NextRequest, NextResponse } from 'next/server';
-import { validateProvider, getProviderType } from '@/lib/agent/llm-provider';
-import { getGeminiClient } from '@/lib/agent/gemini-client';
+import { validateProvider, getProviderType } from '@/lib/llm';
+import { getGeminiClient, GeminiClient } from '@/lib/llm';
 
 export async function GET(request: NextRequest) {
   try {
@@ -12,12 +12,13 @@ export async function GET(request: NextRequest) {
     if (providerType === 'gemini') {
       const geminiClient = getGeminiClient();
       const keyStatus = geminiClient.getKeyStatus();
+      const model = GeminiClient.getModelName();
 
       return NextResponse.json({
         success: true,
         status: {
           provider: 'Gemini',
-          model: 'gemini-2.5-flash',
+          model,
           configured: validation.valid,
           message: validation.valid 
             ? `Gemini API configured with ${keyStatus.total} API key(s) (${keyStatus.activeCount} active)` 

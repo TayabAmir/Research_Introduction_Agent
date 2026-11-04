@@ -1,6 +1,6 @@
 // lib/mcp/tools/solution.ts
 
-import { getLLMProvider } from '@/lib/agent/llm-provider';
+import { getLLMProvider } from '@/lib/llm';
 import { PROPOSED_SOLUTION_PROMPT } from '@/lib/prompts/system-prompts';
 import { ProposedSolution } from '@/types';
 import { cleanJsonResponse } from './json-utils';

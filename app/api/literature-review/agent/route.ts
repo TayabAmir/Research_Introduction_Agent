@@ -1,8 +1,8 @@
 // app/api/literature-review/agent/route.ts - Simplified Literature Review API
 import { NextRequest, NextResponse } from 'next/server';
-import { runSimpleLiteratureReview, SimpleLitReviewProgress } from '@/lib/agent/simple-literature-review';
-import { getSessionManager } from '@/lib/agent/session-manager';
-import { validateProvider } from '@/lib/agent/llm-provider';
+import { runSimpleLiteratureReview, SimpleLitReviewProgress } from '@/lib/literature';
+import { getSessionManager } from '@/lib/agent';
+import { validateProvider } from '@/lib/llm';
 import { Section } from '@/types';
 
 // Track running promises in memory (these are still lost on restart, but state will be persisted)

@@ -1,6 +1,6 @@
 // lib/mcp/tools/research.ts
 
-import { getLLMProvider } from '@/lib/agent/llm-provider';
+import { getLLMProvider } from '@/lib/llm';
 import { RESEARCH_PROMPT } from '@/lib/prompts/system-prompts';
 
 export async function researchExistingPapers(args: { topic: string }): Promise<string> {

@@ -1,6 +1,6 @@
 // lib/mcp/tools/domain.ts
 
-import { getLLMProvider } from '@/lib/agent/llm-provider';
+import { getLLMProvider } from '@/lib/llm';
 import { DOMAIN_FACTS_PROMPT } from '@/lib/prompts/system-prompts';
 import { DomainContext } from '@/types';
 import { cleanJsonResponse } from './json-utils';

@@ -1,4 +1,4 @@
-// lib/gemini/api-key-rotator.ts
+// lib/llm/gemini/api-key-rotator.ts
 
 interface ApiKeyStatus {
   key: string;

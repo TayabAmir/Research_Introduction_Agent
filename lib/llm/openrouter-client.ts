@@ -1,7 +1,12 @@
-// lib/agent/openrouter-client.ts
+// lib/llm/openrouter-client.ts
 
 import { OpenRouter } from "@openrouter/sdk";
 import { OpenRouterResponse, OpenRouterFunctionCall } from '@/types';
+import {
+  GenerateOptions,
+  isAbortError,
+  mergeGenerateOptions,
+} from '@/lib/streaming';
 
 // OpenRouter-compatible tool format
 interface OpenRouterTool {
@@ -180,16 +185,35 @@ export class OpenRouterClient {
    * Send a chat message with function calling support
    * Includes automatic retry logic for transient failures
    */
-  async chat(messages: any[], tools?: any[]): Promise<OpenRouterResponse> {
+  async chat(
+    messages: any[],
+    tools?: any[],
+    options?: GenerateOptions
+  ): Promise<OpenRouterResponse> {
+    const { signal } = mergeGenerateOptions(options);
     const maxRetries = 3;
     const baseDelay = 1000; // 1 second
     
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
+        if (signal?.aborted) {
+          throw new DOMException('Generation aborted', 'AbortError');
+        }
+
         if (attempt > 0) {
           const delay = baseDelay * Math.pow(2, attempt - 1); // Exponential backoff: 1s, 2s, 4s
           console.log(`🔄 Retry attempt ${attempt}/${maxRetries} after ${delay}ms...`);
-          await new Promise(resolve => setTimeout(resolve, delay));
+          await new Promise((resolve, reject) => {
+            const timer = setTimeout(resolve, delay);
+            signal?.addEventListener(
+              'abort',
+              () => {
+                clearTimeout(timer);
+                reject(new DOMException('Generation aborted', 'AbortError'));
+              },
+              { once: true }
+            );
+          });
         }
         
         console.log('🤖 OpenRouter API call...', {
@@ -221,12 +245,15 @@ export class OpenRouterClient {
       const useStreaming = !openRouterTools || openRouterTools.length === 0;
       
       try {
-        const nonStreamResponse = await this.client.chat.send({
-          model: this.model,
-          messages: openRouterMessages as any,
-          tools: openRouterTools,
-          stream: false, // Always false when tools are present
-        });
+        const nonStreamResponse = await this.client.chat.send(
+          {
+            model: this.model,
+            messages: openRouterMessages as any,
+            tools: openRouterTools,
+            stream: false, // Always false when tools are present
+          },
+          signal ? { signal } : undefined
+        );
 
         const choice = nonStreamResponse.choices?.[0];
         if (choice) {
@@ -272,17 +299,24 @@ export class OpenRouterClient {
         console.warn('⚠️ Non-streaming failed, trying streaming mode (no tools):', nonStreamError.message);
         
         try {
-          const stream = await this.client.chat.send({
-            model: this.model,
-            messages: openRouterMessages as any,
-            // No tools in streaming mode
-            stream: true,
-            streamOptions: {
-              includeUsage: true,
+          const stream = await this.client.chat.send(
+            {
+              model: this.model,
+              messages: openRouterMessages as any,
+              // No tools in streaming mode
+              stream: true,
+              streamOptions: {
+                includeUsage: true,
+              },
             },
-          });
+            signal ? { signal } : undefined
+          );
 
           for await (const chunk of stream) {
+            if (signal?.aborted) {
+              throw new DOMException('Generation aborted', 'AbortError');
+            }
+
             const delta = chunk.choices?.[0]?.delta;
 
             if (delta?.content) {
@@ -357,6 +391,10 @@ export class OpenRouterClient {
       };
       
       } catch (error: any) {
+        if (isAbortError(error) || signal?.aborted) {
+          throw new DOMException('Generation aborted', 'AbortError');
+        }
+
         // Extract error code early for retryability check
         let extractedErrorCode: number | undefined = undefined;
         
@@ -573,32 +611,48 @@ export class OpenRouterClient {
   }
 
   /**
-   * Generate content without function calling
+   * Generate content without function calling.
+   * Streams tokens to onToken when provided (or inherited from generation context).
    */
-  async generate(prompt: string): Promise<string> {
+  async generate(prompt: string, options?: GenerateOptions): Promise<string> {
+    const { signal, onToken } = mergeGenerateOptions(options);
+
     try {
+      if (signal?.aborted) {
+        throw new DOMException('Generation aborted', 'AbortError');
+      }
+
       console.log('🤖 OpenRouter generate...');
 
-      const stream = await this.client.chat.send({
-        model: this.model,
-        messages: [
-          {
-            role: 'user',
-            content: prompt,
+      const stream = await this.client.chat.send(
+        {
+          model: this.model,
+          messages: [
+            {
+              role: 'user',
+              content: prompt,
+            },
+          ],
+          stream: true,
+          streamOptions: {
+            includeUsage: true,
           },
-        ],
-        stream: true,
-        streamOptions: {
-          includeUsage: true,
         },
-      });
+        signal ? { signal } : undefined
+      );
 
       let response = '';
 
       for await (const chunk of stream) {
+        if (signal?.aborted) {
+          throw new DOMException('Generation aborted', 'AbortError');
+        }
+
         const content = chunk.choices?.[0]?.delta?.content;
         if (content) {
-          response += content;
+          const text = typeof content === 'string' ? content : String(content);
+          response += text;
+          onToken?.(text);
         }
 
         // Usage information (optional, for logging)
@@ -614,6 +668,10 @@ export class OpenRouterClient {
       return response;
 
     } catch (error: any) {
+      if (isAbortError(error) || signal?.aborted) {
+        throw new DOMException('Generation aborted', 'AbortError');
+      }
+
       // Log full error details for debugging
       console.error('❌ OpenRouter generate error details:', {
         message: error.message,

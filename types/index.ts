@@ -99,10 +99,22 @@ export interface AgentMessage {
   functionCall?: {
     name: string;
     args: any;
+    /** Gemini 3+ function call id — must match functionResponse.id */
+    id?: string;
   };
   functionResult?: {
     name: string;
     content: any;
+    /** Echo of the Gemini functionCall.id */
+    id?: string;
+  };
+  /**
+   * Exact model candidate content from Gemini (includes thought signatures).
+   * Preferred when rebuilding Gemini conversation history.
+   */
+  geminiModelContent?: {
+    role?: string;
+    parts: any[];
   };
   timestamp: Date;
 }
@@ -197,11 +209,17 @@ export interface OpenRouterResponse {
 export interface GeminiFunctionCall {
   name: string;
   args: Record<string, any>;
+  id?: string;
 }
 
 export interface GeminiResponse {
   text?: string;
   functionCall?: GeminiFunctionCall;
+  /** Preserve full model candidate for Gemini 3 thought signatures */
+  rawModelContent?: {
+    role?: string;
+    parts: any[];
+  };
   finishReason: string;
 }
 

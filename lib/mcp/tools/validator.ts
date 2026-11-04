@@ -1,6 +1,6 @@
 // lib/mcp/tools/validator.ts
 
-import { getLLMProvider } from '@/lib/agent/llm-provider';
+import { getLLMProvider } from '@/lib/llm';
 import { VALIDATION_PROMPT, REGENERATION_PROMPT } from '@/lib/prompts/system-prompts';
 import { ValidationResult } from '@/types';
 import { cleanJsonResponse } from './json-utils';

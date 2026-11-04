@@ -1,16 +1,20 @@
-// lib/agent/llm-provider.ts
+// lib/llm/provider.ts
 
 import { getOpenRouterClient, OpenRouterClient } from './openrouter-client';
 import { getGeminiClient, GeminiClient } from './gemini-client';
 import { OpenRouterResponse, GeminiResponse } from '@/types';
+import {
+  GenerateOptions,
+  mergeGenerateOptions,
+} from '@/lib/streaming';
 
 // Unified response type
 export type LLMResponse = OpenRouterResponse | GeminiResponse;
 
 // Unified interface for LLM providers
 export interface LLMProvider {
-  chat(messages: any[], tools?: any[]): Promise<LLMResponse>;
-  generate(prompt: string): Promise<string>;
+  chat(messages: any[], tools?: any[], options?: GenerateOptions): Promise<LLMResponse>;
+  generate(prompt: string, options?: GenerateOptions): Promise<string>;
 }
 
 // Provider type
@@ -124,17 +128,23 @@ class FallbackLLMProvider implements LLMProvider {
     }
   }
 
-  async chat(messages: any[], tools?: any[]): Promise<LLMResponse> {
+  async chat(
+    messages: any[],
+    tools?: any[],
+    options?: GenerateOptions
+  ): Promise<LLMResponse> {
+    const merged = mergeGenerateOptions(options);
     return this.handleFallback(
-      () => this.geminiClient.chat(messages, tools),
-      () => this.openRouterClient.chat(messages, tools)
+      () => this.geminiClient.chat(messages, tools, merged),
+      () => this.openRouterClient.chat(messages, tools, merged)
     );
   }
 
-  async generate(prompt: string): Promise<string> {
+  async generate(prompt: string, options?: GenerateOptions): Promise<string> {
+    const merged = mergeGenerateOptions(options);
     return this.handleFallback(
-      () => this.geminiClient.generate(prompt),
-      () => this.openRouterClient.generate(prompt)
+      () => this.geminiClient.generate(prompt, merged),
+      () => this.openRouterClient.generate(prompt, merged)
     );
   }
 }

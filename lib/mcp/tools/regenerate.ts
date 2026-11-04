@@ -1,6 +1,6 @@
 // lib/mcp/tools/regenerate.ts
 
-import { getLLMProvider } from '@/lib/agent/llm-provider';
+import { getLLMProvider } from '@/lib/llm';
 import { REGENERATION_PROMPT } from '@/lib/prompts/system-prompts';
 import { cleanJsonResponse } from './json-utils';
 

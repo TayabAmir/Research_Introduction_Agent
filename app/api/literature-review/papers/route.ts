@@ -1,6 +1,6 @@
 // app/api/literature-review/papers/route.ts - Fetch papers from Session state
 import { NextRequest, NextResponse } from 'next/server';
-import { getSessionManager } from '@/lib/agent/session-manager';
+import { getSessionManager } from '@/lib/agent';
 import { ResearchPaper } from '@/types';
 
 /**

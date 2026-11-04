@@ -1,7 +1,7 @@
 // app/api/mcp/route.ts
 
 import { NextRequest, NextResponse } from 'next/server';
-import { getMCPServer } from '@/lib/mcp/server';
+import { getMCPServer } from '@/lib/mcp';
 import { submitUserFeedback } from '@/lib/mcp/tools/feedback';
 
 /**

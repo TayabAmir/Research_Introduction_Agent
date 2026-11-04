@@ -6,7 +6,7 @@ import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 
 // Dynamically import MermaidDiagram to avoid SSR issues
-const MermaidDiagram = dynamic(() => import('@/components/MermaidDiagram'), {
+const MermaidDiagram = dynamic(() => import('@/components/shared/MermaidDiagram'), {
   ssr: false,
   loading: () => (
     <div className="flex items-center justify-center p-8 bg-gray-50 rounded-lg border border-gray-200">

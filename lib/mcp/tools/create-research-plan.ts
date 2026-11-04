@@ -1,6 +1,6 @@
 // lib/mcp/tools/create-research-plan.ts - Create research plan for literature review
 
-import { getLLMProvider } from '@/lib/agent/llm-provider';
+import { getLLMProvider } from '@/lib/llm';
 import { cleanJsonResponse } from './json-utils';
 
 export interface ResearchPlan {

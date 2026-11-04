@@ -1,11 +1,16 @@
 // lib/agent/orchestrator.ts - FIXED: Prevents duplicate section generation
 
-import { getLLMProvider } from './llm-provider';
+import { getLLMProvider } from '@/lib/llm';
 import { ConversationManager } from './conversation';
-import { getMCPServer } from '@/lib/mcp/server';
+import { getMCPServer } from '@/lib/mcp';
 import { getSessionManager } from './session-manager';
 import { AGENT_SYSTEM_PROMPT, getAgentInitialPrompt } from '@/lib/prompts/system-prompts';
 import { UserInput, AgentState, Section } from '@/types';
+import {
+  isAbortError,
+  runWithGenerationContext,
+  getStreamEventBus,
+} from '@/lib/streaming';
 
 export class AgenticOrchestrator {
   private llmProvider = getLLMProvider();
@@ -74,13 +79,47 @@ export class AgenticOrchestrator {
       console.log('[Agent] 💬 User feedback:', userFeedback);
       
       this.state.status = 'thinking';
+
+      const sessionManager = getSessionManager();
+      const streamBus = getStreamEventBus();
+      const signal = sessionManager.getAbortSignal(this.sessionId);
+      const toolName = 'regenerate_with_improvements';
+
+      streamBus.emit(this.sessionId, {
+        type: 'tool_start',
+        toolName,
+        status: 'executing_tool',
+        currentStep: `executing_${toolName}`,
+      });
       
-      // Directly call regenerate_with_improvements tool
-      const regenerateResult = await this.mcpServer.executeTool('regenerate_with_improvements', {
-        sectionType: sectionToRegenerate.type,
-        originalContent: sectionToRegenerate.content,
-        feedback: userFeedback,
-        context: `Topic: ${this.state.userInput.topic}, Department: ${this.state.userInput.department}`,
+      // Directly call regenerate_with_improvements tool (streamed + cancellable)
+      const regenerateResult = await runWithGenerationContext(
+        {
+          sessionId: this.sessionId,
+          toolName,
+          signal,
+          onToken: (token) => {
+            streamBus.emit(this.sessionId, {
+              type: 'token',
+              toolName,
+              content: token,
+            });
+          },
+        },
+        () =>
+          this.mcpServer.executeTool(toolName, {
+            sectionType: sectionToRegenerate.type,
+            originalContent: sectionToRegenerate.content,
+            feedback: userFeedback,
+            context: `Topic: ${this.state.userInput.topic}, Department: ${this.state.userInput.department}`,
+          })
+      );
+
+      streamBus.emit(this.sessionId, {
+        type: 'tool_end',
+        toolName,
+        status: regenerateResult.success ? 'executing_tool' : 'error',
+        message: regenerateResult.success ? undefined : regenerateResult.error,
       });
       
       if (regenerateResult.success && regenerateResult.data) {
@@ -108,6 +147,11 @@ export class AgenticOrchestrator {
       
       this.state.status = 'awaiting_user';
       this.persistState();
+      streamBus.emit(this.sessionId, {
+        type: 'done',
+        status: this.state.status,
+        currentStep: this.state.currentStep,
+      });
       return this.getState();
     }
     
@@ -185,12 +229,29 @@ export class AgenticOrchestrator {
     
     console.log(`[Agent] 🔢 Starting from iteration ${iterations}`);
     
+    const sessionManager = getSessionManager();
+    const streamBus = getStreamEventBus();
+
     try {
       while (iterations < this.maxIterations) {
+        if (sessionManager.isAborted(this.sessionId)) {
+          console.log('[Agent] 🛑 Aborted before iteration');
+          this.state.status = 'error';
+          this.state.error = 'Stopped by user';
+          this.state.currentStep = 'stopped';
+          this.persistState();
+          break;
+        }
+
         iterations++;
         console.log(`\n[Agent] 🔄 Iteration ${iterations}/${this.maxIterations}`);
         
         this.persistState();
+        streamBus.emit(this.sessionId, {
+          type: 'status',
+          status: this.state.status,
+          currentStep: this.state.currentStep,
+        });
         
         try {
           const decision = await this.think();
@@ -263,16 +324,22 @@ export class AgenticOrchestrator {
             }
             
             this.state.status = 'executing_tool';
-            await this.executeTool(decision.functionCall);
+            await this.executeTool(decision.functionCall, {
+              geminiModelContent: (decision as any).rawModelContent,
+            });
             this.persistState();
             
             // ✅ FIX: After research completes, guide agent to generate first section
+            // Gemini 3.6 requires the next request to end on a user turn, so always
+            // pair assistant guidance with a user follow-up before the next think().
             if (toolName === 'research_existing_papers' && this.state.generatedSections.length === 0) {
               console.log('[Agent] 📋 Research complete, guiding to generate domain context');
               this.conversation.addAssistantMessage(
                 'Research completed successfully. Now I will generate the Domain Context section based on the research findings.'
               );
-              // Continue to next iteration to generate section
+              this.conversation.addUserMessage(
+                'Proceed to generate the Domain Context section using generate_domain_facts.'
+              );
             }
             
             // ✅ FIX 4: After generating, IMMEDIATELY check and stop
@@ -301,15 +368,33 @@ export class AgenticOrchestrator {
             break;
           }
           
-          // Agent is thinking
+          // Agent is thinking (text only, no tool call yet)
+          // Gemini 3.6 forbids requests that end on a model turn, so add a user nudge.
           if (decision.text) {
             this.conversation.addAssistantMessage(decision.text);
+            this.conversation.addUserMessage(
+              'Continue. Call the next required tool now.'
+            );
             this.state.currentStep = 'thinking';
-            // Continue to next iteration - allow agent to think and make decisions
             continue;
           }
           
         } catch (error: any) {
+          if (isAbortError(error) || sessionManager.isAborted(this.sessionId)) {
+            console.log('[Agent] 🛑 Generation aborted by user');
+            this.state.status = 'error';
+            this.state.error = 'Stopped by user';
+            this.state.currentStep = 'stopped';
+            this.persistState();
+            streamBus.emit(this.sessionId, {
+              type: 'stopped',
+              message: 'Stopped by user',
+              status: 'error',
+              currentStep: 'stopped',
+            });
+            return this.getState();
+          }
+
           console.error('[Agent] ❌ Iteration error:', error.message);
           
           // Check for rate limit with automatic retry
@@ -363,13 +448,42 @@ export class AgenticOrchestrator {
       }
       
     } catch (error: any) {
-      console.error('[Agent] ❌ Execution error:', error);
-      this.state.error = error.message;
-      this.state.status = 'error';
-      this.persistState();
+      if (isAbortError(error) || sessionManager.isAborted(this.sessionId)) {
+        console.log('[Agent] 🛑 Execution aborted by user');
+        this.state.error = 'Stopped by user';
+        this.state.status = 'error';
+        this.state.currentStep = 'stopped';
+        this.persistState();
+        streamBus.emit(this.sessionId, {
+          type: 'stopped',
+          message: 'Stopped by user',
+          status: 'error',
+          currentStep: 'stopped',
+        });
+      } else {
+        console.error('[Agent] ❌ Execution error:', error);
+        this.state.error = error.message;
+        this.state.status = 'error';
+        this.persistState();
+        streamBus.emit(this.sessionId, {
+          type: 'error',
+          message: error.message,
+          status: 'error',
+        });
+      }
     }
     
     console.log('[Agent] 🏁 Execution paused/complete');
+    if (
+      this.state.status === 'completed' ||
+      this.state.status === 'awaiting_user'
+    ) {
+      streamBus.emit(this.sessionId, {
+        type: 'done',
+        status: this.state.status,
+        currentStep: this.state.currentStep,
+      });
+    }
     return this.getState();
   }
 
@@ -390,40 +504,103 @@ export class AgenticOrchestrator {
     sessionManager.updateState(this.sessionId, { ...this.state });
   }
 
+  /**
+   * Ask the LLM which tool to call next (non-streaming function calling).
+   * Passes AbortSignal so Stop also works while the model is "thinking".
+   */
   private async think() {
     console.log('[Agent] 🧠 Thinking...');
     this.state.currentStep = 'thinking';
     
     const toolDefinitions = this.mcpServer.getToolDefinitions();
     const history = this.conversation.getHistory();
+    const sessionManager = getSessionManager();
+    const signal = sessionManager.getAbortSignal(this.sessionId);
     
-    const response = await this.llmProvider.chat(history, toolDefinitions);
+    const response = await this.llmProvider.chat(history, toolDefinitions, { signal });
     return response;
   }
 
-  private async executeTool(functionCall: { name: string; args: any }) {
-    const { name, args } = functionCall;
+  /**
+   * INTERVIEW: Bridge from agent tool call → live UI tokens
+   * -------------------------------------------------------
+   * When the model chooses e.g. generate_domain_facts:
+   * 1. Emit tool_start (UI shows Streaming panel)
+   * 2. Wrap tool execution in runWithGenerationContext
+   *    - signal: session AbortSignal (Stop Generating)
+   *    - onToken: each Gemini chunk → StreamEventBus → SSE → browser
+   * 3. MCP tool code itself stays unchanged; it just calls llm.generate(prompt)
+   * 4. Emit tool_end when finished; section_ready comes from updateStateFromToolResult
+   */
+  private async executeTool(
+    functionCall: { name: string; args: any; id?: string },
+    meta?: { geminiModelContent?: { role?: string; parts: any[] } }
+  ) {
+    const { name, args, id } = functionCall;
     
     console.log(`[Agent] 🛠️ Tool: ${name}`);
     this.state.currentStep = `executing_${name}`;
     
-    // Add assistant message with function call
-    this.conversation.addAssistantMessage(`Calling ${name} function`, functionCall);
-    
-    const result = await this.mcpServer.executeTool(name, args);
+    // Add assistant message with function call (+ Gemini candidate for thought signatures)
+    this.conversation.addAssistantMessage(
+      `Calling ${name} function`,
+      functionCall,
+      meta?.geminiModelContent
+    );
+
+    const sessionManager = getSessionManager();
+    const streamBus = getStreamEventBus();
+    const signal = sessionManager.getAbortSignal(this.sessionId);
+
+    // Tell the UI which section/tool is about to stream
+    streamBus.emit(this.sessionId, {
+      type: 'tool_start',
+      toolName: name,
+      status: 'executing_tool',
+      currentStep: this.state.currentStep,
+    });
+
+    // Tools inherit onToken + AbortSignal via generation context (no tool code changes)
+    const result = await runWithGenerationContext(
+      {
+        sessionId: this.sessionId,
+        toolName: name,
+        signal,
+        onToken: (token) => {
+          // Partial output path: token → bus → SSE → StreamingDraft
+          streamBus.emit(this.sessionId, {
+            type: 'token',
+            toolName: name,
+            content: token,
+          });
+        },
+      },
+      () => this.mcpServer.executeTool(name, args)
+    );
+
+    streamBus.emit(this.sessionId, {
+      type: 'tool_end',
+      toolName: name,
+      status: result.success ? 'executing_tool' : 'error',
+      message: result.success ? undefined : result.error,
+    });
     
     if (!result.success) {
       console.error(`[Agent] ❌ Tool failed:`, result.error);
-      this.conversation.addFunctionResult(name, {
-        error: result.error,
-        success: false,
-      });
+      this.conversation.addFunctionResult(
+        name,
+        {
+          error: result.error,
+          success: false,
+        },
+        id
+      );
       return;
     }
     
     console.log(`[Agent] ✅ Tool success`);
     
-    this.conversation.addFunctionResult(name, result.data);
+    this.conversation.addFunctionResult(name, result.data, id);
     this.updateStateFromToolResult(name, result.data);
   }
 
@@ -488,6 +665,17 @@ export class AgenticOrchestrator {
       
         console.log(`[Agent] ➕ Added new section: ${sectionType}`);
         this.state.generatedSections.push(section);
+      }
+
+      const readySection = this.state.generatedSections.find(s => s.type === sectionType);
+      if (readySection) {
+        getStreamEventBus().emit(this.sessionId, {
+          type: 'section_ready',
+          toolName,
+          sectionId: readySection.id,
+          status: 'awaiting_user',
+          currentStep: 'awaiting_user_approval',
+        });
       }
     }
   }

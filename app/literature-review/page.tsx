@@ -4,14 +4,18 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, BookOpen, Loader2, Search, FileText, CheckCircle, Brain, Target, Sparkles, Database, Download } from 'lucide-react';
 import { Suspense } from 'react';
-import LiteratureProgressTracker from '@/components/LiteratureProgressTracker';
-import AgentThinking from '@/components/AgentThinking';
-import PaperCard from '@/components/PaperCard';
-import SectionCard from '@/components/SectionCard';
-import SearchQueryHistory from '@/components/SearchQueryHistory';
-import ToolExecutionResults from '@/components/ToolExecutionResults';
-import IterationSummary from '@/components/IterationSummary';
-import ResearchPlanDisplay from '@/components/ResearchPlanDisplay';
+import {
+  LiteratureProgressTracker,
+  PaperCard,
+  SearchQueryHistory,
+  ResearchPlanDisplay,
+} from '@/components/literature';
+import {
+  AgentThinking,
+  SectionCard,
+  ToolExecutionResults,
+  IterationSummary,
+} from '@/components/generate';
 import { ResearchPaper, LiteratureReviewAgentState, Section, ResearchPlan } from '@/types';
 
 function LiteratureReviewContent() {

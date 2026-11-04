@@ -1,6 +1,6 @@
 // lib/mcp/tools/motivation.ts
 
-import { getLLMProvider } from '@/lib/agent/llm-provider';
+import { getLLMProvider } from '@/lib/llm';
 import { MOTIVATION_PROMPT } from '@/lib/prompts/system-prompts';
 import { Motivation } from '@/types';
 import { cleanJsonResponse } from './json-utils';

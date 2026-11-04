@@ -1,6 +1,6 @@
 // lib/mcp/tools/literature.ts
 
-import { getLLMProvider } from '@/lib/agent/llm-provider';
+import { getLLMProvider } from '@/lib/llm';
 import { LITERATURE_SURVEY_PROMPT } from '@/lib/prompts/system-prompts';
 import { LiteratureSurvey } from '@/types';
 import { cleanJsonResponse } from './json-utils';

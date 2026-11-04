@@ -1,4 +1,4 @@
-// components/SectionCard.tsx - FIXED: Handles all content formats safely with markdown support
+// components/generate/SectionCard.tsx - FIXED: Handles all content formats safely with markdown support
 
 'use client';
 
@@ -8,7 +8,7 @@ import { Section } from '@/types';
 import { CheckCircle, RefreshCw, ChevronDown, ChevronUp } from 'lucide-react';
 
 // Dynamically import MermaidDiagram to avoid SSR issues
-const MermaidDiagram = dynamic(() => import('./MermaidDiagram'), {
+const MermaidDiagram = dynamic(() => import('@/components/shared/MermaidDiagram'), {
   ssr: false,
   loading: () => (
     <div className="flex items-center justify-center p-8 bg-gray-50 rounded-lg border border-gray-200">

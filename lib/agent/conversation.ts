@@ -31,11 +31,16 @@ export class ConversationManager {
   /**
    * Add an assistant message
    */
-  addAssistantMessage(content: string, functionCall?: { name: string; args: any }) {
+  addAssistantMessage(
+    content: string,
+    functionCall?: { name: string; args: any; id?: string },
+    geminiModelContent?: { role?: string; parts: any[] }
+  ) {
     this.history.push({
       role: 'assistant',
       content,
       functionCall,
+      geminiModelContent,
       timestamp: new Date(),
     });
   }
@@ -43,13 +48,14 @@ export class ConversationManager {
   /**
    * Add a function result
    */
-  addFunctionResult(functionName: string, result: any) {
+  addFunctionResult(functionName: string, result: any, id?: string) {
     this.history.push({
       role: 'function',
       content: '',
       functionResult: {
         name: functionName,
         content: result,
+        id,
       },
       timestamp: new Date(),
     });

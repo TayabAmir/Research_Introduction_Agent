@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import InputForm from '@/components/InputForm';
+import { InputForm } from '@/components/shared';
 import { UserInput } from '@/types';
 import { Sparkles, Zap, Brain, Target } from 'lucide-react';
 

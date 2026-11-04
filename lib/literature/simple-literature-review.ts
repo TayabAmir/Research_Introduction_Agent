@@ -1,6 +1,6 @@
-// lib/agent/simple-literature-review.ts - Simplified Literature Review (No Qdrant)
+// lib/literature/simple-literature-review.ts - Simplified Literature Review (No Qdrant)
 
-import { getLLMProvider } from '@/lib/agent/llm-provider';
+import { getLLMProvider } from '@/lib/llm';
 import { searchOpenAlex } from '@/lib/research/openalex-client';
 import { ResearchPaper, ResearchPlan, LiteratureSurvey } from '@/types';
 import { cleanJsonResponse } from '@/lib/mcp/tools/json-utils';

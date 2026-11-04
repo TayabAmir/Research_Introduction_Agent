@@ -3,12 +3,19 @@
 
 import { AgenticOrchestrator } from './orchestrator';
 import { AgentState, UserInput } from '@/types';
+import { getStreamEventBus } from '@/lib/streaming';
 
 interface SessionData {
   agent: AgenticOrchestrator;
   state: AgentState;
   userInput: UserInput;
   isExecuting: boolean;
+  /**
+   * INTERVIEW: per-session cancel handle.
+   * Stop Generating → abortSession() → this.abortController.abort()
+   * → Gemini requests that received this.signal stop for real.
+   */
+  abortController: AbortController;
 }
 
 /**
@@ -33,9 +40,67 @@ class SessionManager {
       state,
       userInput,
       isExecuting: false,
+      abortController: new AbortController(),
     });
     
     console.log('[SessionManager] ✅ Created session:', sessionId);
+  }
+
+  /**
+   * Hand this signal into Gemini generate/chat so Stop can cancel the HTTP call.
+   */
+  getAbortSignal(sessionId: string): AbortSignal | undefined {
+    return this.sessions.get(sessionId)?.abortController.signal;
+  }
+
+  /** True after the user clicked Stop Generating for this session. */
+  isAborted(sessionId: string): boolean {
+    return this.sessions.get(sessionId)?.abortController.signal.aborted ?? false;
+  }
+
+  /**
+   * After Stop, the old controller stays aborted forever.
+   * Before Approve/Regenerate resumes the agent, create a fresh controller.
+   */
+  resetAbortController(sessionId: string): void {
+    const session = this.sessions.get(sessionId);
+    if (!session) return;
+    if (!session.abortController.signal.aborted) return;
+    session.abortController = new AbortController();
+    this.sessions.set(sessionId, session);
+  }
+
+  /**
+   * INTERVIEW: real cancel path for Stop Generating
+   * -----------------------------------------------
+   * 1. abort() the session AbortController → in-flight Gemini calls see signal.aborted
+   * 2. Mark agent state stopped (UI can show a banner)
+   * 3. Emit SSE `stopped` so the live stream updates immediately
+   * 4. Keep the session (don't delete) so completed sections remain on screen
+   */
+  abortSession(sessionId: string, reason = 'Stopped by user'): boolean {
+    const session = this.sessions.get(sessionId);
+    if (!session) return false;
+
+    if (!session.abortController.signal.aborted) {
+      session.abortController.abort(reason);
+    }
+
+    session.isExecuting = false;
+    session.state.status = 'error';
+    session.state.error = reason;
+    session.state.currentStep = 'stopped';
+    this.sessions.set(sessionId, session);
+
+    getStreamEventBus().emit(sessionId, {
+      type: 'stopped',
+      message: reason,
+      status: 'error',
+      currentStep: 'stopped',
+    });
+
+    console.log('[SessionManager] 🛑 Aborted session:', sessionId);
+    return true;
   }
 
   /**
@@ -102,6 +167,7 @@ class SessionManager {
           experience: 'intermediate',
         },
         isExecuting: false,
+        abortController: new AbortController(),
       });
       console.log('[SessionManager] 💾 Created new session with state:', sessionId);
     }
@@ -143,6 +209,11 @@ class SessionManager {
    * Delete session
    */
   deleteSession(sessionId: string): boolean {
+    const session = this.sessions.get(sessionId);
+    if (session && !session.abortController.signal.aborted) {
+      session.abortController.abort('Session deleted');
+    }
+    getStreamEventBus().clear(sessionId);
     const deleted = this.sessions.delete(sessionId);
     if (deleted) {
       console.log('[SessionManager] 🗑️ Deleted session:', sessionId);

@@ -1,6 +1,6 @@
 // lib/mcp/tools/problem.ts
 
-import { getLLMProvider } from '@/lib/agent/llm-provider';
+import { getLLMProvider } from '@/lib/llm';
 import { PROBLEM_STATEMENT_PROMPT } from '@/lib/prompts/system-prompts';
 import { ProblemStatement } from '@/types';
 import { cleanJsonResponse } from './json-utils';

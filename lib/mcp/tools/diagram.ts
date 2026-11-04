@@ -1,6 +1,6 @@
 // lib/mcp/tools/diagram.ts
 
-import { getLLMProvider } from '@/lib/agent/llm-provider';
+import { getLLMProvider } from '@/lib/llm';
 import { BLOCK_DIAGRAM_PROMPT } from '@/lib/prompts/system-prompts';
 import { BlockDiagram } from '@/types';
 import { cleanJsonResponse } from './json-utils';
